@@ -465,6 +465,9 @@ export class FilerController implements vscode.Disposable {
         case 'preview':
           await this.handlePreview();
           return;
+        case 'diffFiles':
+          await this.handleDiffFiles();
+          return;
         case 'parentDir':
           await this.paneManager.parentDir(activeId);
           this.syncState();
@@ -928,6 +931,44 @@ export class FilerController implements vscode.Disposable {
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       this.logger.error(`Failed to open ${entry.name}: ${errMsg}`);
+    }
+  }
+
+  private async handleDiffFiles(): Promise<void> {
+    const leftPane = this.paneManager.getPane(0);
+    const rightPane = this.paneManager.getPane(1);
+    const leftEntry = this.paneManager.getCursorEntry(0);
+    const rightEntry = this.paneManager.getCursorEntry(1);
+
+    if (
+      !leftEntry ||
+      !rightEntry ||
+      leftEntry.name === '..' ||
+      rightEntry.name === '..' ||
+      leftEntry.isDirectory ||
+      rightEntry.isDirectory
+    ) {
+      const msg = 'Diff requires a file selected in both left and right panes.';
+      this.logger.warn(msg);
+      void vscode.window.showWarningMessage(msg);
+      return;
+    }
+
+    try {
+      const [leftPath, rightPath] = await Promise.all([
+        this.resolveEntryFilePath(leftPane, leftEntry),
+        this.resolveEntryFilePath(rightPane, rightEntry),
+      ]);
+      const leftUri = vscode.Uri.file(leftPath);
+      const rightUri = vscode.Uri.file(rightPath);
+      const title = `${leftEntry.name} ↔ ${rightEntry.name}`;
+      await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title, {
+        preview: false,
+      });
+      this.logger.info(`DIFF: ${leftEntry.path} <-> ${rightEntry.path}`);
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Failed to diff files: ${errMsg}`);
     }
   }
 

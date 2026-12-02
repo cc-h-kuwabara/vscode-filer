@@ -55,6 +55,7 @@ const ACTION_LABELS: Record<string, string> = {
   openInVscode: 'Open in VS Code',
   openExternal: 'Open with OS Default App',
   preview: 'BDF Document Preview',
+  diffFiles: 'Diff Left & Right Files',
   parentDir: 'Parent Directory',
   rootDir: 'Root Directory',
   homeDir: 'Home Directory',

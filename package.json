@@ -88,6 +88,9 @@
             "preview": [
               "v"
             ],
+            "diffFiles": [
+              "F4"
+            ],
             "parentDir": [
               "Backspace",
               "ctrl+h",
@@ -109,6 +112,7 @@
               "]"
             ],
             "invertFileMarks": [
+              "ctrl+Home",
               "alt+a"
             ],
             "invertAllMarks": [
