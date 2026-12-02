@@ -112,14 +112,13 @@
               "]"
             ],
             "invertFileMarks": [
-              "ctrl+Home",
-              "alt+a"
+              "Home"
             ],
             "invertAllMarks": [
               "alt+e"
             ],
             "markAllFiles": [
-              "Home"
+              "alt+a"
             ],
             "clearAllMarks": [
               "End"
