@@ -534,5 +534,35 @@ describe('VS Code Filer Core', () => {
     expect(clearedCount).toBe(3); // subA + alpha.ts + beta.txt
     expect(pm.getPane(0).entries.every((e) => !e.marked)).toBe(true);
   });
+
+  it('aborts remaining file operations when shouldAbort returns true', async () => {
+    const f1Src = path.join(leftDir, 'm1.txt');
+    const f2Src = path.join(leftDir, 'm2.txt');
+    const f1Dst = path.join(rightDir, 'm1.txt');
+    const f2Dst = path.join(rightDir, 'm2.txt');
+
+    await fs.writeFile(f1Src, 'one');
+    await fs.writeFile(f2Src, 'two');
+
+    let checks = 0;
+    const logger = new OperationLogger();
+    const ops = new FileOperations(logger, {
+      shouldAbort: async () => {
+        checks++;
+        return checks >= 2; // Abort after first file
+      },
+    });
+
+    const pm = new PaneManager(leftDir, rightDir, false);
+    await pm.reloadAll();
+    const e1 = pm.getPane(0).entries.find((e) => e.name === 'm1.txt')!;
+    const e2 = pm.getPane(0).entries.find((e) => e.name === 'm2.txt')!;
+
+    const copied = await ops.copyEntries([e1, e2], rightDir);
+    expect(copied).toBe(1);
+    expect(await fs.readFile(f1Dst, 'utf8')).toBe('one');
+    await expect(fs.stat(f2Dst)).rejects.toThrow();
+    expect(logger.getLogs().some((l) => l.message === 'COPY ABORTED')).toBe(true);
+  });
 });
 

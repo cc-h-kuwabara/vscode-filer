@@ -12,6 +12,7 @@ const execFileAsync = promisify(execFile);
 export interface FileOpsHooks {
   confirmOverwrite?: (targetPath: string, sourcePath?: string) => Promise<OverwriteDecision>;
   moveToTrash?: (targetPath: string) => Promise<void>;
+  shouldAbort?: () => Promise<boolean>;
 }
 
 export async function getOverwriteFileInfo(filePath: string): Promise<OverwriteFileInfo> {
@@ -110,6 +111,10 @@ export class FileOperations {
     private readonly hooks: FileOpsHooks = {}
   ) {}
 
+  private async isAborted(): Promise<boolean> {
+    return this.hooks.shouldAbort ? await this.hooks.shouldAbort() : false;
+  }
+
   private async resolveOverwrite(
     destPath: string,
     srcPath: string,
@@ -178,6 +183,9 @@ export class FileOperations {
       await fs.mkdir(destDir, { recursive: true });
       const items = await fs.readdir(srcDir, { withFileTypes: true });
       for (const item of items) {
+        if (await this.isAborted()) {
+          return 'cancelled';
+        }
         const srcChild = path.join(srcDir, item.name);
         const destChild = path.join(destDir, item.name);
         if (item.isDirectory()) {
@@ -203,6 +211,10 @@ export class FileOperations {
     let successCount = 0;
     const session: OverwriteSession = { sticky: null };
     for (const entry of entries) {
+      if (await this.isAborted()) {
+        this.logger.warn('COPY ABORTED');
+        break;
+      }
       const destPath = path.join(destDir, path.basename(entry.path));
       if (path.resolve(entry.path) === path.resolve(destPath)) {
         this.logger.warn(`SKIP COPY (same path): ${entry.path}`);
@@ -280,6 +292,9 @@ export class FileOperations {
       const items = await fs.readdir(srcDir, { withFileTypes: true });
       let allMoved = true;
       for (const item of items) {
+        if (await this.isAborted()) {
+          return 'cancelled';
+        }
         const srcChild = path.join(srcDir, item.name);
         const destChild = path.join(destDir, item.name);
         if (item.isDirectory()) {
@@ -333,6 +348,10 @@ export class FileOperations {
     let successCount = 0;
     const session: OverwriteSession = { sticky: null };
     for (const entry of entries) {
+      if (await this.isAborted()) {
+        this.logger.warn('MOVE ABORTED');
+        break;
+      }
       const destPath = path.join(destDir, path.basename(entry.path));
       if (path.resolve(entry.path) === path.resolve(destPath)) {
         this.logger.warn(`SKIP MOVE (same path): ${entry.path}`);
@@ -385,6 +404,10 @@ export class FileOperations {
   public async trashEntries(entries: FileEntry[]): Promise<number> {
     let successCount = 0;
     for (const entry of entries) {
+      if (await this.isAborted()) {
+        this.logger.warn('TRASH ABORTED');
+        break;
+      }
       try {
         if (this.hooks.moveToTrash) {
           await this.hooks.moveToTrash(entry.path);
@@ -403,6 +426,10 @@ export class FileOperations {
   public async deletePermanentEntries(entries: FileEntry[]): Promise<number> {
     let successCount = 0;
     for (const entry of entries) {
+      if (await this.isAborted()) {
+        this.logger.warn('DELETE ABORTED');
+        break;
+      }
       try {
         await fs.rm(entry.path, { recursive: true, force: true });
         this.logger.success(`DELETE: ${entry.path}`);
@@ -417,6 +444,10 @@ export class FileOperations {
   public async createSymlinks(entries: FileEntry[], destDir: string): Promise<number> {
     let successCount = 0;
     for (const entry of entries) {
+      if (await this.isAborted()) {
+        this.logger.warn('SYMLINK ABORTED');
+        break;
+      }
       const linkPath = path.join(destDir, path.basename(entry.path));
       try {
         await fs.symlink(entry.path, linkPath);
@@ -461,6 +492,10 @@ export class FileOperations {
 
     let successCount = 0;
     for (const entry of entries) {
+      if (await this.isAborted()) {
+        this.logger.warn('RENAME ABORTED');
+        break;
+      }
       const newName = entry.name.replace(regex, replacement);
       if (newName === entry.name || !newName) {
         continue;

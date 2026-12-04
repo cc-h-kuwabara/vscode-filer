@@ -967,6 +967,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isBusy) {
         e.preventDefault();
         e.stopPropagation();
+        if (e.key === 'Escape') {
+          vscode.postMessage({ type: 'requestAbort' });
+        }
         return;
       }
 

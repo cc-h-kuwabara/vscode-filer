@@ -77,6 +77,12 @@ export class FilerController implements vscode.Disposable {
   private readonly pendingOverwriteResolvers = new Map<string, (decision: OverwriteDecision) => void>();
   private overwritePromptSeq = 0;
   private isBusy = false;
+  private abortController: {
+    aborted: boolean;
+    confirming: boolean;
+    pausePromise: Promise<void> | null;
+    resolvePause: (() => void) | null;
+  } | null = null;
 
   constructor(private readonly context: vscode.ExtensionContext) {
     const config = vscode.workspace.getConfiguration('vscodeFiler');
@@ -124,6 +130,16 @@ export class FilerController implements vscode.Disposable {
           recursive: true,
           useTrash: true,
         });
+      },
+      shouldAbort: async () => {
+        const state = this.abortController;
+        if (!state) {
+          return false;
+        }
+        if (state.pausePromise) {
+          await state.pausePromise;
+        }
+        return state.aborted;
       },
     });
 
@@ -300,8 +316,49 @@ export class FilerController implements vscode.Disposable {
 
   private setBusy(busy: boolean, notifyWebview = true, message?: string): void {
     this.isBusy = busy;
+    if (busy && notifyWebview) {
+      this.abortController = {
+        aborted: false,
+        confirming: false,
+        pausePromise: null,
+        resolvePause: null,
+      };
+    } else if (!busy) {
+      if (this.abortController?.resolvePause) {
+        this.abortController.resolvePause();
+      }
+      this.abortController = null;
+    }
     if (notifyWebview) {
       this.postMessage({ type: 'busy', busy, message });
+    }
+  }
+
+  private async handleRequestAbort(): Promise<void> {
+    const state = this.abortController;
+    if (!state || state.confirming || state.aborted) {
+      return;
+    }
+    state.confirming = true;
+    state.pausePromise = new Promise<void>((resolve) => {
+      state.resolvePause = resolve;
+    });
+    try {
+      const answer = await vscode.window.showWarningMessage(
+        'Abort the remaining file operations?',
+        { modal: true },
+        'Abort',
+        'Continue'
+      );
+      if (answer === 'Abort') {
+        state.aborted = true;
+      }
+    } finally {
+      state.confirming = false;
+      state.resolvePause?.();
+      state.resolvePause = null;
+      state.pausePromise = null;
+      this.restoreFocus();
     }
   }
 
@@ -311,6 +368,13 @@ export class FilerController implements vscode.Disposable {
       if (resolver) {
         this.pendingOverwriteResolvers.delete(msg.id);
         resolver(msg.decision);
+      }
+      return;
+    }
+
+    if (msg.type === 'requestAbort') {
+      if (this.isBusy && this.abortController && !this.abortController.confirming) {
+        void this.handleRequestAbort();
       }
       return;
     }

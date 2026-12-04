@@ -102,5 +102,6 @@ export type WebviewToExtensionMessage =
   | { type: 'syncCursor'; activePane: PaneId; cursors: [number, number] }
   | { type: 'syncToggleMark'; paneId: PaneId; index: number; marked: boolean; nextCursor: number }
   | { type: 'promptResult'; id: string; action: string; value: string | null }
-  | { type: 'overwriteResult'; id: string; decision: OverwriteDecision };
+  | { type: 'overwriteResult'; id: string; decision: OverwriteDecision }
+  | { type: 'requestAbort' };
 
