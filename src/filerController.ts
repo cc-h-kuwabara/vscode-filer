@@ -90,7 +90,7 @@ export class FilerController implements vscode.Disposable {
     this.keybindings = mergeKeybindings(config.get<Record<string, unknown>>('keybindings'));
 
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    this.fallbackDir = workspaceRoot || os.homedir();
+    this.fallbackDir = workspaceRoot || process.cwd() || os.homedir();
 
     const savedDirs = this.context.globalState.get<Partial<SavedPaneDirs>>(LAST_PANE_DIRS_KEY);
     const leftDir = savedDirs?.left || this.fallbackDir;
@@ -213,19 +213,48 @@ export class FilerController implements vscode.Disposable {
     this.logger.info(`Filer opened. Left: ${this.paneManager.getPane(0).cwd} | Right: ${this.paneManager.getPane(1).cwd}`);
   }
 
+  private async resolveFallbackDir(): Promise<string> {
+    const candidates = [
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+      process.cwd(),
+      this.fallbackDir,
+      os.homedir(),
+    ].filter((dir): dir is string => Boolean(dir));
+
+    for (const candidate of candidates) {
+      if (await this.isReadableDirectory(candidate)) {
+        return candidate;
+      }
+    }
+    return os.homedir();
+  }
+
   private async ensureValidPaneDirs(): Promise<void> {
     const panes = this.paneManager.getPanes();
+    let fallback: string | undefined;
     for (const pane of panes) {
-      if (!(await this.isExistingDirectory(pane.cwd))) {
-        await this.paneManager.cd(pane.id, this.fallbackDir, false);
+      if (pane.isVirtual) {
+        continue;
+      }
+      if (!(await this.isReadableDirectory(pane.cwd))) {
+        const failedDir = pane.cwd;
+        fallback ??= await this.resolveFallbackDir();
+        await this.paneManager.cd(pane.id, fallback, false);
+        pane.history = [pane.cwd];
+        pane.historyIndex = 0;
+        this.logger.warn(`Could not open "${failedDir}". Opened "${pane.cwd}" instead.`);
       }
     }
   }
 
-  private async isExistingDirectory(dirPath: string): Promise<boolean> {
+  private async isReadableDirectory(dirPath: string): Promise<boolean> {
     try {
       const stat = await fs.stat(dirPath);
-      return stat.isDirectory();
+      if (!stat.isDirectory()) {
+        return false;
+      }
+      await fs.readdir(dirPath);
+      return true;
     } catch {
       return false;
     }
@@ -410,6 +439,7 @@ export class FilerController implements vscode.Disposable {
     try {
       switch (msg.type) {
         case 'ready':
+          await this.ensureValidPaneDirs();
           await this.paneManager.reloadAll();
           this.syncState();
           return;
