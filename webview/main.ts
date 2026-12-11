@@ -203,16 +203,35 @@ function isArchiveName(name: string): boolean {
   return ARCHIVE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-function computeEntryKey(entry: FileEntry): string {
-  return `${entry.name}|${entry.size}|${entry.mtimeMs}|${entry.mode}|${entry.isDirectory ? 1 : 0}|${entry.isSymlink ? 1 : 0}|${entry.isBrokenSymlink ? 1 : 0}`;
+function hashString(h: number, str: string): number {
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h;
 }
 
 function computePaneContentSig(pane: PaneState): string {
-  const len = pane.entries.length;
-  const first = len > 0 ? computeEntryKey(pane.entries[0]) : '';
-  const mid = len > 2 ? computeEntryKey(pane.entries[len >> 1]) : '';
-  const last = len > 1 ? computeEntryKey(pane.entries[len - 1]) : '';
-  return `${pane.cwd}|${pane.virtualLabel ?? ''}|${pane.sortField}:${pane.sortOrder}|${pane.mask}|${pane.showDotFiles ? 1 : 0}|${len}|${first}|${mid}|${last}`;
+  let h = 2166136261;
+  for (let i = 0; i < pane.entries.length; i++) {
+    const e = pane.entries[i];
+    h = hashString(h, e.name);
+    if (e.linkTarget) {
+      h = hashString(h, e.linkTarget);
+    }
+    h ^= e.size | 0;
+    h = Math.imul(h, 16777619);
+    h ^= e.mtimeMs | 0;
+    h = Math.imul(h, 16777619);
+    h ^=
+      (e.mode << 4) |
+      (e.isDirectory ? 1 : 0) |
+      (e.isSymlink ? 2 : 0) |
+      (e.isBrokenSymlink ? 4 : 0) |
+      (e.isReadOnly ? 8 : 0);
+    h = Math.imul(h, 16777619);
+  }
+  return `${pane.cwd}|${pane.virtualLabel ?? ''}|${pane.sortField}:${pane.sortOrder}|${pane.mask}|${pane.showDotFiles ? 1 : 0}|${pane.entries.length}|${h >>> 0}`;
 }
 
 function updatePaneHeaderMeta(pane: PaneState): void {

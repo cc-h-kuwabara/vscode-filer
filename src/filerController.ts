@@ -1161,6 +1161,10 @@ export class FilerController implements vscode.Disposable {
       }
       await this.fileOps.regexRenameEntries(marked, pattern, replacement);
       await this.paneManager.reloadPane(activeId);
+      const otherId: PaneId = activeId === 0 ? 1 : 0;
+      if (this.paneManager.getPane(otherId).cwd === pane.cwd) {
+        await this.paneManager.reloadPane(otherId);
+      }
       this.syncState();
       return;
     }
@@ -1176,6 +1180,10 @@ export class FilerController implements vscode.Disposable {
     if (newName && newName !== current.name) {
       await this.fileOps.renameEntry(current, newName);
       await this.paneManager.reloadPane(activeId, newName);
+      const otherId: PaneId = activeId === 0 ? 1 : 0;
+      if (this.paneManager.getPane(otherId).cwd === pane.cwd) {
+        await this.paneManager.reloadPane(otherId);
+      }
       this.syncState();
     }
   }
